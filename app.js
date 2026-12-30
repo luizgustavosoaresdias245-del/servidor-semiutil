@@ -102,7 +102,7 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
 
     if (chave === "POST /jogadores") {
       const apelido = String((await corpo(req)).apelido ?? "").trim();
-      if (!/^[\\p{L}\\p{N} _-]{3,16}$/u.test(apelido)) return [400, { erro: "Apelido: 3 a 16 letras ou números." }];
+      if (!/^[\p{L}\p{N} _-]{3,16}$/u.test(apelido)) return [400, { erro: "Apelido: 3 a 16 letras ou números." }];
       if (jogadores.some((j) => j.apelido.toLowerCase() === apelido.toLowerCase())) return [409, { erro: "Apelido já usado." }];
       if (jogadores.length >= MAX_JOGADORES) return [503, { erro: "Ranking lotado." }];
       if (!limite("novo:" + ip, 3, 3600000)) return [429, { erro: "Muitos cadastros deste endereço." }];
