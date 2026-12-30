@@ -4,6 +4,14 @@
   "description": "Ranking semanal e avisos do Xbox Player",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.js", "test": "node --test" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "redis": "^5.12.5"
+  }
 }

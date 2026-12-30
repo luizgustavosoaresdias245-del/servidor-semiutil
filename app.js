@@ -1,4 +1,4 @@
-// Ranking semanal e avisos do Xbox Player. Sem dependências.
+// Ranking semanal e avisos do Xbox Player.
 import { createServer } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
@@ -16,14 +16,16 @@ export function semana(agora) {
   return d.toISOString().slice(0, 10);
 }
 
-export function criar({ pasta = "./data", avisos = new URL("./avisos.json", import.meta.url), admin = "", agora = Date.now, proxy = false } = {}) {
+export function criar({ pasta = "./data", avisos = new URL("./avisos.json", import.meta.url), admin = "", agora = Date.now, proxy = false, loja } = {}) {
   mkdirSync(pasta, { recursive: true });
   const arquivo = join(pasta, "ranking.json");
   let jogadores = [];
-  try { jogadores = JSON.parse(readFileSync(arquivo, "utf8")); }
+  if (loja) jogadores = loja.inicial.ranking ?? [];
+  else try { jogadores = JSON.parse(readFileSync(arquivo, "utf8")); }
   catch (e) { if (e.code !== "ENOENT") throw e; } // arquivo estragado: não sobrescrever
 
-  const salvar = () => {
+  const salvar = async () => {
+    if (loja) return loja.gravar("ranking", jogadores);
     writeFileSync(arquivo + ".tmp", JSON.stringify(jogadores));
     renameSync(arquivo + ".tmp", arquivo);
   };
@@ -45,11 +47,24 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
 
   const arquivoAvisos = join(pasta, "avisos.json");
   let publicados = [];
-  try { publicados = JSON.parse(readFileSync(arquivoAvisos, "utf8")); }
+  if (loja) publicados = loja.inicial.avisos ?? [];
+  else try { publicados = JSON.parse(readFileSync(arquivoAvisos, "utf8")); }
   catch (e) { if (e.code !== "ENOENT") throw e; }
-  const salvarAvisos = () => {
+  const salvarAvisos = async () => {
+    if (loja) return loja.gravar("avisos", publicados);
     writeFileSync(arquivoAvisos + ".tmp", JSON.stringify(publicados));
     renameSync(arquivoAvisos + ".tmp", arquivoAvisos);
+  };
+
+  const arquivoBanidos = join(pasta, "banidos.json");
+  let banidos = [];
+  if (loja) banidos = loja.inicial.banidos ?? [];
+  else try { banidos = JSON.parse(readFileSync(arquivoBanidos, "utf8")); }
+  catch (e) { if (e.code !== "ENOENT") throw e; }
+  const salvarBanidos = async () => {
+    if (loja) return loja.gravar("banidos", banidos);
+    writeFileSync(arquivoBanidos + ".tmp", JSON.stringify(banidos));
+    renameSync(arquivoBanidos + ".tmp", arquivoBanidos);
   };
 
   function avisosValidos() {
@@ -91,13 +106,14 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
     if (chave === "POST /jogadores") {
       const apelido = String((await corpo(req)).apelido ?? "").trim();
       if (!/^[\p{L}\p{N} _-]{3,16}$/u.test(apelido)) return [400, { erro: "Apelido: 3 a 16 letras ou números." }];
+      if (banidos.some((b) => b.apelido.toLowerCase() === apelido.toLowerCase())) return [403, { erro: "Apelido banido." }];
       if (jogadores.some((j) => j.apelido.toLowerCase() === apelido.toLowerCase())) return [409, { erro: "Apelido já usado." }];
       if (jogadores.length >= MAX_JOGADORES) return [503, { erro: "Ranking lotado." }];
       if (!limite("novo:" + ip, 3, 3600000)) return [429, { erro: "Muitos cadastros deste endereço." }];
       const token = randomBytes(32).toString("base64url");
       const j = { id: randomBytes(8).toString("hex"), apelido, token: hash(token), xp: 0, semana: semana(agora()), quando: agora() };
       jogadores.push(j);
-      salvar();
+      await salvar();
       return [201, { id: j.id, apelido, token }];
     }
 
@@ -109,7 +125,7 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
       if (!Number.isInteger(xp) || xp < 0 || xp > MAX_XP_SEMANA) return [400, { erro: `xp deve ser de 0 a ${MAX_XP_SEMANA}.` }];
       if (xp > xpDaSemana(j)) {
         Object.assign(j, { xp, semana: semana(agora()), quando: agora() });
-        salvar();
+        await salvar();
       }
       return [200, { xp: xpDaSemana(j) }];
     }
@@ -117,7 +133,7 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
       const j = eu();
       if (!j) return [401, { erro: "Não encontrado." }];
       jogadores = jogadores.filter((x) => x !== j);
-      salvar();
+      await salvar();
       return [200, { apagado: true }];
     }
     if (caminho.startsWith("/admin/")) {
@@ -125,6 +141,25 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
       if (admin.length < 16 || !igual(hash(credencial(req)), hash(admin))) return [404, { erro: "Não encontrado." }];
       if (chave === "GET /admin/resumo") {
         return [200, { jogadores: jogadores.length, ativos: jogadores.filter((j) => xpDaSemana(j) > 0).length, publicados }];
+      }
+      if (chave === "GET /admin/jogadores") {
+        return [200, { jogadores: jogadores.map((j) => ({ id: j.id, apelido: j.apelido, xp: xpDaSemana(j) })), banidos }];
+      }
+      const ban = /^POST \/admin\/jogadores\/([a-f0-9]{16})\/banir$/.exec(chave);
+      if (ban) {
+        const j = jogadores.find((x) => x.id === ban[1]);
+        if (!j) return [404, { erro: "Não encontrado." }];
+        banidos.push({ id: j.id, apelido: j.apelido });
+        jogadores = jogadores.filter((x) => x !== j);
+        await salvarBanidos();
+        await salvar();
+        return [200, { banido: j.apelido }];
+      }
+      const perdao = /^DELETE \/admin\/banidos\/([a-f0-9]{16})$/.exec(chave);
+      if (perdao) {
+        banidos = banidos.filter((b) => b.id !== perdao[1]);
+        await salvarBanidos();
+        return [200, { desbanido: true }];
       }
       if (chave === "POST /admin/avisos") {
         const b = await corpo(req);
@@ -135,13 +170,13 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
         const ate = new Date(agora() - 3 * 3600000 + (dias - 1) * 86400000).toISOString().slice(0, 10);
         const aviso = { id: randomBytes(6).toString("hex"), titulo, texto, ate };
         publicados = [aviso, ...publicados].slice(0, 10);
-        salvarAvisos();
+        await salvarAvisos();
         return [201, aviso];
       }
       const velho = /^DELETE \/admin\/avisos\/([a-f0-9]{12})$/.exec(chave);
       if (velho) {
         publicados = publicados.filter((a) => a.id !== velho[1]);
-        salvarAvisos();
+        await salvarAvisos();
         return [200, { apagado: true }];
       }
     }
@@ -149,7 +184,7 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
     if (alvo) {
       const antes = jogadores.length;
       jogadores = jogadores.filter((j) => j.id !== alvo[1]);
-      salvar();
+      await salvar();
       return [200, { apagados: antes - jogadores.length }];
     }
     return [404, { erro: "Não encontrado." }];

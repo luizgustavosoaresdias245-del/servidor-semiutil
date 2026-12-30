@@ -65,3 +65,16 @@ test("dono publica e apaga avisos", async () => {
   assert.equal((await s.chamar("GET", "/admin/resumo", undefined, admin))[1].publicados.length, 0);
   await s.fim();
 });
+
+test("banir e desbanir", async () => {
+  relogio = Date.parse("2026-12-30T15:00:00Z");
+  const s = await ligar();
+  const [, eva] = await s.chamar("POST", "/jogadores", { apelido: "Eva" });
+  assert.equal((await s.chamar("POST", `/admin/jogadores/${eva.id}/banir`, undefined, "errado"))[0], 404);
+  assert.equal((await s.chamar("POST", `/admin/jogadores/${eva.id}/banir`, undefined, admin))[0], 200);
+  assert.equal((await s.chamar("PUT", "/pontos", { xp: 10 }, eva.token))[0], 401);
+  assert.equal((await s.chamar("POST", "/jogadores", { apelido: "eva" }))[0], 403);
+  await s.chamar("DELETE", `/admin/banidos/${eva.id}`, undefined, admin);
+  assert.equal((await s.chamar("POST", "/jogadores", { apelido: "Eva" }))[0], 201);
+  await s.fim();
+});
