@@ -1,42 +1,59 @@
 # Servidor-Semiútil
 
-Ranking semanal e avisos do Xbox Player. Node 20+, sem dependências.
+Ranking semanal, avisos e moderação do Xbox Player. Node 20+, sem dependências.
 
 ## Rodar
 
     npm test
     npm start
 
-## Rotas
+## Rotas públicas
 
 | Rota | Corpo | Faz |
 |---|---|---|
-| `GET /avisos` | - | avisos de `avisos.json` que ainda não venceram |
-| `GET /ranking` | - | os 50 primeiros da semana |
-| `POST /jogadores` | `{"apelido":"Ana"}` | devolve um `token` (guardar no app) |
-| `PUT /pontos` | `{"xp":120}` | XP da semana (só aumenta, máximo 2000) |
-| `DELETE /eu` | - | apaga o jogador |
-| `DELETE /admin/jogadores/:id` | - | modera, usando `ADMIN_TOKEN` |
-| `GET /admin/resumo` | - | totais e avisos publicados (dono) |
-| `POST /admin/avisos` | `titulo`, `texto`, `dias` | publica um aviso (dono) |
-| `DELETE /admin/avisos/:id` | - | apaga um aviso (dono) |
-| `GET /health` | - | diz se está no ar |
+| `GET /avisos` | - | avisos ainda válidos |
+| `GET /ranking` | - | até 50 jogadores ativos e não banidos |
+| `POST /jogadores` | `{"apelido":"Ana"}` | cria perfil do ranking e devolve token |
+| `PUT /pontos` | `{"xp":120}` | atualiza XP semanal (máximo 2000) |
+| `GET /eu/status` | - | estado da conta do ranking, com token de jogador |
+| `DELETE /eu` | - | apaga o próprio perfil do ranking |
+| `GET /health` | - | verifica disponibilidade |
 
-Token vai em `Authorization: Bearer <token>`.
+## Rotas administrativas
+
+Todas exigem `Authorization: Bearer <ADMIN_TOKEN>`.
+
+| Rota | Corpo | Faz |
+|---|---|---|
+| `GET /admin/resumo` | - | totais, avisos e contagem de banidos |
+| `GET /admin/jogadores` | - | lista jogadores e estado de moderação, sem tokens |
+| `GET /admin/moderacao` | - | histórico recente de banimentos e desbanimentos |
+| `POST /admin/jogadores/:id/banimento` | `{"motivo":"motivo da punição"}` | bane um perfil do ranking |
+| `DELETE /admin/jogadores/:id/banimento` | - | desbane um perfil |
+| `DELETE /admin/jogadores/:id` | - | exclui permanentemente o perfil do ranking |
+| `POST /admin/avisos` | `{"titulo":"...","texto":"...","dias":7}` | publica aviso |
+| `DELETE /admin/avisos/:id` | - | remove aviso |
+
+O banimento impede o envio de XP, retira o perfil do ranking público e faz `GET /eu/status` retornar `banido: true`. O registro e o histórico são persistidos no diretório de dados. Desbanir restaura a participação do perfil; o XP anterior é preservado.
+
+## Owner Tools
+
+O painel web atualizado está em [owner-tools/painel.html](owner-tools/painel.html). Ele usa a ponte Android `Ponte.pedir` já presente no APK fornecido e inclui lista de jogadores, banir, desbanir e histórico.
+
+O APK enviado é compilado e contém o HTML dentro de `assets/painel.html`. Atualizar o arquivo no repositório **não altera o APK instalado**: é necessário integrar esse HTML no projeto Android original e reconstruir o APK. O projeto Android-fonte não foi fornecido.
+
+## Segurança e limites
+
+- O admin token nunca deve ser publicado, incluído no APK distribuído ou salvo em repositório. O painel de referência não persiste o campo de senha no `localStorage`.
+- Use HTTPS e mantenha `ADMIN_TOKEN` com pelo menos 16 caracteres. Se um token já foi embutido em APK público ou compartilhado, troque-o.
+- O banimento implementado aqui se aplica ao perfil de ranking criado por `POST /jogadores`, que tem ID e token próprios. Este servidor ainda não recebe um identificador autenticado da conta XP Benefits Pass, então não bloqueia a conta XP inteira nem o IMEI/aparelho.
+- O XP continua sendo calculado no cliente e pode ser adulterado. O ranking é recreativo, não deve determinar prêmios.
 
 ## Railway
 
-1. New Project → Deploy from GitHub repo.
-2. Crie um **Volume** em `/data` e defina `DATA_DIR=/data`. Sem isso, o ranking é apagado a cada deploy.
-3. Defina `TRUST_PROXY=1` e um `ADMIN_TOKEN` longo (16+ caracteres).
+1. Deploy from GitHub repo.
+2. Crie um Volume em `/data` e defina `DATA_DIR=/data` para persistir ranking, avisos e histórico de moderação.
+3. Defina `TRUST_PROXY=1` e um `ADMIN_TOKEN` forte (16+ caracteres).
 4. Gere o domínio em Settings → Networking.
 
-Use uma única instância.
-
-## Avisos
-
-Edite `avisos.json`: `id`, `titulo`, `texto` e `ate` (data final, opcional).
-
-## Limite importante
-
-O XP é calculado no celular, então o ranking pode ser burlado. Serve para diversão, não para prêmios. O app ainda não conversa com este servidor.
+Use uma única instância, conforme o desenho atual de armazenamento em arquivo.
