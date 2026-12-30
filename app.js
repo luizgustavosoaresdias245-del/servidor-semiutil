@@ -56,6 +56,17 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
     renameSync(arquivoAvisos + ".tmp", arquivoAvisos);
   };
 
+  const arquivoBanidos = join(pasta, "banidos.json");
+  let banidos = [];
+  if (loja) banidos = loja.inicial.banidos ?? [];
+  else try { banidos = JSON.parse(readFileSync(arquivoBanidos, "utf8")); }
+  catch (e) { if (e.code !== "ENOENT") throw e; }
+  const salvarBanidos = async () => {
+    if (loja) return loja.gravar("banidos", banidos);
+    writeFileSync(arquivoBanidos + ".tmp", JSON.stringify(banidos));
+    renameSync(arquivoBanidos + ".tmp", arquivoBanidos);
+  };
+
   function avisosValidos() {
     try {
       const hoje = new Date(agora() - 3 * 3600000).toISOString().slice(0, 10);
@@ -95,6 +106,7 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
     if (chave === "POST /jogadores") {
       const apelido = String((await corpo(req)).apelido ?? "").trim();
       if (!/^[\p{L}\p{N} _-]{3,16}$/u.test(apelido)) return [400, { erro: "Apelido: 3 a 16 letras ou números." }];
+      if (banidos.some((b) => b.apelido.toLowerCase() === apelido.toLowerCase())) return [403, { erro: "Apelido banido." }];
       if (jogadores.some((j) => j.apelido.toLowerCase() === apelido.toLowerCase())) return [409, { erro: "Apelido já usado." }];
       if (jogadores.length >= MAX_JOGADORES) return [503, { erro: "Ranking lotado." }];
       if (!limite("novo:" + ip, 3, 3600000)) return [429, { erro: "Muitos cadastros deste endereço." }];
@@ -129,6 +141,25 @@ export function criar({ pasta = "./data", avisos = new URL("./avisos.json", impo
       if (admin.length < 16 || !igual(hash(credencial(req)), hash(admin))) return [404, { erro: "Não encontrado." }];
       if (chave === "GET /admin/resumo") {
         return [200, { jogadores: jogadores.length, ativos: jogadores.filter((j) => xpDaSemana(j) > 0).length, publicados }];
+      }
+      if (chave === "GET /admin/jogadores") {
+        return [200, { jogadores: jogadores.map((j) => ({ id: j.id, apelido: j.apelido, xp: xpDaSemana(j) })), banidos }];
+      }
+      const ban = /^POST \/admin\/jogadores\/([a-f0-9]{16})\/banir$/.exec(chave);
+      if (ban) {
+        const j = jogadores.find((x) => x.id === ban[1]);
+        if (!j) return [404, { erro: "Não encontrado." }];
+        banidos.push({ id: j.id, apelido: j.apelido });
+        jogadores = jogadores.filter((x) => x !== j);
+        await salvarBanidos();
+        await salvar();
+        return [200, { banido: j.apelido }];
+      }
+      const perdao = /^DELETE \/admin\/banidos\/([a-f0-9]{16})$/.exec(chave);
+      if (perdao) {
+        banidos = banidos.filter((b) => b.id !== perdao[1]);
+        await salvarBanidos();
+        return [200, { desbanido: true }];
       }
       if (chave === "POST /admin/avisos") {
         const b = await corpo(req);

@@ -21,6 +21,9 @@ Ranking semanal e avisos do Xbox Player. Node 20+.
 | `POST /admin/avisos` | `titulo`, `texto`, `dias` | publica um aviso (dono) |
 | `DELETE /admin/avisos/:id` | - | apaga um aviso (dono) |
 | `GET /health` | - | diz se está no ar |
+| `GET /admin/jogadores` | - | jogadores e banidos (dono) |
+| `POST /admin/jogadores/:id/banir` | - | apaga e bloqueia o apelido (dono) |
+| `DELETE /admin/banidos/:id` | - | desbane (dono) |
 
 Token vai em `Authorization: Bearer <token>`.
 

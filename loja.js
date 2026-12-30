@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "redis";
 
-const NOMES = ["ranking", "avisos"];
+const NOMES = ["ranking", "avisos", "banidos"];
 
 export async function abrirRedis(url, pasta) {
   // Com o Redis fora, o pedido falha na hora em vez de ficar esperando.
