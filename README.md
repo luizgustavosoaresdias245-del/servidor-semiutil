@@ -1,6 +1,6 @@
 # Servidor-Semiútil
 
-Ranking semanal e avisos do Xbox Player. Node 20+, sem dependências.
+Ranking semanal e avisos do Xbox Player. Node 20+.
 
 ## Rodar
 
@@ -30,6 +30,8 @@ Token vai em `Authorization: Bearer <token>`.
 2. Crie um **Volume** em `/data` e defina `DATA_DIR=/data`. Sem isso, o ranking é apagado a cada deploy.
 3. Defina `TRUST_PROXY=1` e um `ADMIN_TOKEN` longo (16+ caracteres).
 4. Gere o domínio em Settings → Networking.
+
+Com `REDIS_URL` definido (no Railway: `${{Redis.REDIS_URL}}`), os dados ficam no Redis. Na primeira vez, o que estava em `DATA_DIR` é copiado para lá.
 
 Use uma única instância.
 
