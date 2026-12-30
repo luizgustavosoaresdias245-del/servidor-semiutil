@@ -36,9 +36,9 @@ Todas exigem `Authorization: Bearer <ADMIN_TOKEN>`.
 
 O banimento impede o envio de XP, retira o perfil do ranking público e faz `GET /eu/status` retornar `banido: true`. O registro e o histórico são persistidos no diretório de dados. Desbanir restaura a participação do perfil; o XP anterior é preservado.
 
-## Owner Tools
+## Owner Tools 1.2
 
-O painel web atualizado está em [owner-tools/painel.html](owner-tools/painel.html). Ele usa a ponte Android `Ponte.pedir` já presente no APK fornecido e inclui lista de jogadores, banir, desbanir e histórico.
+O painel de referência v1.2 está em [owner-tools/painel.html](owner-tools/painel.html). Inclui lista de jogadores, confirmação explícita de banimento permanente do ranking, reversão administrativa e histórico de moderação. A ação não altera o aparelho, IMEI, conta Microsoft nem acesso ao Xbox.
 
 O APK enviado é compilado e contém o HTML dentro de `assets/painel.html`. Atualizar o arquivo no repositório **não altera o APK instalado**: é necessário integrar esse HTML no projeto Android original e reconstruir o APK. O projeto Android-fonte não foi fornecido.
 
