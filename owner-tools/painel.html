@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xbox Player Owner Tools 1.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:12px;background:#0e121c;color:#fff;font:15px/1.45 sans-serif}
+h1{font-size:19px;color:#ffaa28;margin:0 0 8px}h2{font-size:15px;color:#ffaa28;margin:0 0 6px}
+section{background:#1b2334;border-radius:12px;padding:12px;margin-bottom:10px}
+input,textarea{width:100%;margin:4px 0;padding:10px;border:1px solid #39445a;border-radius:8px;background:#0e121c;color:#fff;font:inherit}
+button{border:0;border-radius:8px;padding:10px 14px;margin:4px 4px 0 0;background:#ffaa28;color:#10131c;font:700 14px sans-serif}
+button.perigo{background:#ff5a7a}button.ok{background:#65d69a}
+.linha{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #2b3450;padding:8px 0;overflow-wrap:anywhere}
+.acoes{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.sub{color:#aab3cc;font-size:13px}
+</style>
+<h1>Xbox Player Owner Tools <small style="font-size:12px;color:#aab3cc">v1.2</small></h1>
+<section><h2>Situação do Semiutil</h2><div id="situacao" class="sub">Toque em atualizar.</div><button id="atualizar">Atualizar</button></section>
+<section><h2>Publicar aviso</h2>
+<input id="titulo" maxlength="60" placeholder="Título"><textarea id="texto" maxlength="300" rows="3" placeholder="Mensagem"></textarea>
+<input id="dias" type="number" min="1" max="90" value="7" placeholder="Dias no ar"><button id="publicar">Publicar</button>
+<div id="avisos"></div></section>
+<section><h2>Moderação de jogadores</h2><div class="sub">Banimento permanente do ranking: bloqueia novos envios de XP e oculta o perfil. Não altera o celular nem a conta Microsoft. Use um motivo verificável; o histórico registra a ação.</div><div id="jogadores" class="sub">Toque em atualizar.</div></section>
+<section><h2>Histórico de moderação</h2><div id="historico" class="sub">-</div></section>
+<section><h2>Ranking da semana</h2><div id="ranking" class="sub">-</div></section>
+<section><h2>Missões</h2><button id="missoes">Editar no GitHub</button></section>
+<section><h2>Conexão</h2>
+<div class="sub">Endereço do Servidor-Semiútil</div><input id="semi" placeholder="https://..." autocapitalize="off">
+<div class="sub">Senha de dono (ADMIN_TOKEN). Não é salva no aparelho.</div><input id="senha" type="password" autocomplete="off">
+<button id="salvar">Salvar endereço</button></section>
+<script>
+const $=id=>document.getElementById(id),esperas={};let n=0;
+$('semi').value=localStorage.getItem('semi')||'';
+window.chegou=(i,codigo,texto)=>{let j=null;try{j=JSON.parse(texto)}catch(e){}if(esperas[i]){esperas[i]({codigo,j,texto});delete esperas[i]}};
+const pedir=(metodo,url,corpo,senha)=>new Promise(ok=>{esperas[++n]=ok;Ponte.pedir(n,metodo,url,corpo?JSON.stringify(corpo):'',senha||'')});
+const base=()=>$('semi').value.trim().replace(/\/+$/,'');
+const dono=(metodo,rota,corpo)=>pedir(metodo,base()+rota,corpo,$('senha').value);
+const erro=r=>(r.j&&r.j.erro)||(r.codigo?'erro '+r.codigo:r.texto);
+function linha(pai,texto,rotulo,acao,classe=''){
+ const d=document.createElement('div');d.className='linha';
+ const s=document.createElement('span');s.textContent=texto;d.appendChild(s);
+ const a=document.createElement('div');a.className='acoes';
+ const b=document.createElement('button');b.textContent=rotulo;b.className=classe;b.onclick=acao;a.appendChild(b);
+ d.appendChild(a);pai.appendChild(d);
+}
+async function atualizar(){
+ $('situacao').textContent='Consultando...';
+ const h=await pedir('GET',base()+'/health');
+ const linhas=['Semiutil: '+(h.codigo===200?'no ar':'fora ('+erro(h)+')')];
+ $('avisos').textContent='';$('ranking').textContent='-';$('jogadores').textContent='';$('historico').textContent='';
+ if(h.codigo===200){
+  const r=await dono('GET','/admin/resumo');
+  if(r.codigo===200){
+   linhas.push('Jogadores: '+r.j.jogadores+' | ativos: '+r.j.ativos+' | banidos: '+(r.j.banidos||0));
+   r.j.publicados.forEach(a=>linha($('avisos'),a.titulo+' (até '+a.ate+')','Apagar',async()=>{if(!confirm('Apagar este aviso?'))return;const x=await dono('DELETE','/admin/avisos/'+a.id);if(x.codigo!==200)alert(erro(x));atualizar()},'perigo'));
+  }else linhas.push(r.codigo===404?'Senha de dono errada ou não configurada.':erro(r));
+  const p=await dono('GET','/admin/jogadores');
+  if(p.codigo===200){
+   if(!p.j.jogadores.length)$('jogadores').textContent='Nenhum jogador cadastrado.';
+   p.j.jogadores.forEach(j=>{
+    const estado=j.banimento?'BANIDO: '+j.banimento.motivo:'ativo';
+    const d=document.createElement('div');d.className='linha';
+    const s=document.createElement('span');s.textContent=j.apelido+' • '+j.xp+' XP • '+estado;d.appendChild(s);
+    const a=document.createElement('div');a.className='acoes';
+    const b=document.createElement('button');b.textContent=j.banimento?'Reverter banimento':'Banimento permanente';b.className=j.banimento?'ok':'perigo';
+    b.onclick=async()=>{
+      if(j.banimento){
+       if(!confirm('Desbanir '+j.apelido+'?'))return;
+       const x=await dono('DELETE','/admin/jogadores/'+j.id+'/banimento');
+       if(x.codigo!==200)alert(erro(x));
+      }else{
+       const motivo=prompt('Motivo verificável do banimento de '+j.apelido+' (até 200 caracteres):');
+       if(motivo===null)return;
+       if(!motivo.trim())return alert('Informe um motivo.');
+       if(!confirm('Confirmar banimento permanente de '+j.apelido+' no ranking? A ação ficará registrada no histórico.'))return;
+       const x=await dono('POST','/admin/jogadores/'+j.id+'/banimento',{motivo:motivo.trim()});
+       if(x.codigo!==200)alert(erro(x));
+      }
+      atualizar();
+    };
+    a.appendChild(b);
+d.appendChild(a);$('jogadores').appendChild(d);
+   });
+  }else $('jogadores').textContent=erro(p);
+  const m=await dono('GET','/admin/moderacao');
+  if(m.codigo===200){
+   if(!m.j.historico.length)$('historico').textContent='Nenhuma ação registrada.';
+   m.j.historico.slice(0,20).forEach(x=>linha($('historico'),x.acao+' • '+x.apelido+' • '+x.motivo+' • '+new Date(x.em).toLocaleString(),'Registro',()=>alert('Registro administrativo.')));
+  }
+  const k=await pedir('GET',base()+'/ranking');
+  if(k.codigo===200){$('ranking').textContent=k.j.ranking.length?'':'Ninguém pontuou ainda.';
+   k.j.ranking.forEach(j=>{const d=document.createElement('div');d.className='linha';d.textContent=j.posicao+'. '+j.apelido+' • '+j.xp+' XP';$('ranking').appendChild(d)})}
+ }
+ $('situacao').textContent='';linhas.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('situacao').appendChild(d)});
+}
+$('atualizar').onclick=atualizar;
+$('salvar').onclick=()=>{localStorage.setItem('semi',base());atualizar()};
+$('publicar').onclick=async()=>{$('publicar').disabled=true;const r=await dono('POST','/admin/avisos',{titulo:$('titulo').value,texto:$('texto').value,dias:Number($('dias').value)});$('publicar').disabled=false;
+ if(r.codigo!==201)return alert(erro(r));$('titulo').value=$('texto').value='';alert('Aviso publicado.');atualizar()};
+$('missoes').onclick=()=>Ponte.abrir('https://github.com/luizgustavosoaresdias245-del/missoes/edit/main/missoes.json');
+</script>

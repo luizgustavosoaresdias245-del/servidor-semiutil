@@ -65,3 +65,33 @@ test("dono publica e apaga avisos", async () => {
   assert.equal((await s.chamar("GET", "/admin/resumo", undefined, admin))[1].publicados.length, 0);
   await s.fim();
 });
+
+test("banimento bloqueia XP, remove do ranking e permite desbanir", async () => {
+  const s = await ligar();
+  const [cadastro, player] = await s.chamar("POST", "/jogadores", { apelido: "PlayerBan" });
+  assert.equal(cadastro, 201);
+  await s.chamar("PUT", "/pontos", { xp: 90 }, player.token);
+
+  assert.equal((await s.chamar("POST", `/admin/jogadores/${player.id}/banimento`, { motivo: "Uso de ferramenta não autorizada" }, "token-errado"))[0], 404);
+  assert.equal((await s.chamar("POST", `/admin/jogadores/${player.id}/banimento`, { motivo: "" }, admin))[0], 400);
+
+  const [banStatus, ban] = await s.chamar("POST", `/admin/jogadores/${player.id}/banimento`, { motivo: "Uso de ferramenta não autorizada" }, admin);
+  assert.equal(banStatus, 200);
+  assert.equal(ban.banido, true);
+  assert.equal((await s.chamar("POST", `/admin/jogadores/${player.id}/banimento`, { motivo: "duplicado" }, admin))[0], 409);
+  assert.equal((await s.chamar("PUT", "/pontos", { xp: 100 }, player.token))[0], 403);
+  assert.deepEqual((await s.chamar("GET", "/eu/status", undefined, player.token))[1].banimento.motivo, "Uso de ferramenta não autorizada");
+  assert.equal((await s.chamar("GET", "/ranking"))[1].ranking.some((j) => j.id === player.id), false);
+
+  const [, lista] = await s.chamar("GET", "/admin/jogadores", undefined, admin);
+  assert.equal(lista.jogadores.find((j) => j.id === player.id).banimento.motivo, "Uso de ferramenta não autorizada");
+  const [, historico] = await s.chamar("GET", "/admin/moderacao", undefined, admin);
+  assert.equal(historico.historico[0].acao, "banimento");
+
+  const [desbanStatus, desban] = await s.chamar("DELETE", `/admin/jogadores/${player.id}/banimento`, undefined, admin);
+  assert.equal(desbanStatus, 200);
+  assert.equal(desban.desbanido, true);
+  assert.equal((await s.chamar("PUT", "/pontos", { xp: 100 }, player.token))[0], 200);
+  assert.equal((await s.chamar("GET", "/ranking"))[1].ranking.some((j) => j.id === player.id), true);
+  await s.fim();
+});
