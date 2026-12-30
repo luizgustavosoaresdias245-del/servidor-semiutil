@@ -1,0 +1,9 @@
+{
+  "name": "servidor-semiutil",
+  "version": "1.0.0",
+  "description": "Ranking semanal e avisos do Xbox Player",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "test": "node --test" }
+}
