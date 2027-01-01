@@ -1,9 +1,10 @@
 # Servidor-Semiútil
 
-Ranking semanal e avisos do Xbox Player. Node 20+, sem dependências.
+Ranking semanal e avisos do Xbox Player. Node 20+.
 
 ## Rodar
 
+    npm install
     npm test
     npm start
 
@@ -30,6 +31,8 @@ Token vai em `Authorization: Bearer <token>`.
 2. Crie um **Volume** em `/data` e defina `DATA_DIR=/data`. Sem isso, o ranking é apagado a cada deploy.
 3. Defina `TRUST_PROXY=1` e um `ADMIN_TOKEN` longo (16+ caracteres).
 4. Gere o domínio em Settings → Networking.
+
+Com `REDIS_URL` definido, o ranking e os avisos ficam no Redis (no primeiro início, copia os arquivos de `DATA_DIR`). Sem ele, ficam em arquivos.
 
 Use uma única instância.
 
